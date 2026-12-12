@@ -77,6 +77,12 @@ function d:getScreenBoxesFromPositions(a,b)
     return {{w=1,h=1}}
 end
 local times={}
+local graph
+if Dialogue.scanBook then
+    local start = os.clock()
+    graph = Dialogue.scanBook(d, function() end)
+    io.stderr:write(("Index %.4fs, %d speakers, %d edges\n"):format(os.clock()-start,#graph.order,graph.edges))
+end
 for pass=1,6 do
     collectgarbage()
     history=nil
@@ -86,7 +92,7 @@ for pass=1,6 do
         page=i
         pointers={}
         local boxes
-        boxes,history=Dialogue.getBoxes(d,i,1,true,history)
+        boxes,history=Dialogue.getBoxes(d,i,1,true,history,graph)
         for _,p in ipairs(pointers) do
             local name=history.quotes[p[1]]
             count=count+1

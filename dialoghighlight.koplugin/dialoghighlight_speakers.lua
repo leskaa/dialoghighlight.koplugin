@@ -1,5 +1,5 @@
-local Speakers = {}
-local COLOR_COUNT = 5
+local COLOR_COUNT = 6
+local Speakers = { COLOR_COUNT = COLOR_COUNT }
 
 local function words(list)
     local set = {}
@@ -53,11 +53,36 @@ local function normalize(text)
     return text
 end
 
-local function tagSpeaker(clause)
+-- Normalize only the verb in a complete speech tag. Base forms such as
+-- "say" also occur in instructions, so require a first-person subject.
+local present, first_person = {}, {}
+for pair in ([[
+    say:said ask:asked tell:told reply:replied answer:answered whisper:whispered
+    shout:shouted call:called add:added murmur:murmured mutter:muttered cry:cried
+    demand:demanded yell:yelled snap:snapped growl:growled explain:explained
+    insist:insisted continue:continued repeat:repeated warn:warned beg:begged
+    hiss:hissed scream:screamed protest:protested admit:admitted bark:barked
+    announce:announced suggest:suggested order:ordered grumble:grumbled
+    remark:remarked declare:declared snarl:snarled interrupt:interrupted
+    counter:countered agree:agreed respond:responded roar:roared bellow:bellowed
+    sneer:sneered rumble:rumbled grunt:grunted plead:pleaded stammer:stammered
+    mumble:mumbled echo:repeated quip:quipped retort:retorted
+    tease:teased confess:confessed offer:offered command:commanded blurt:blurted
+    wail:wailed interject:interjected
+]]):gmatch("%S+") do
+    local base, past = pair:match("(%a+):(%a+)")
+    first_person[base] = past
+    local third = base:gsub("([^aeiou])y$", "%1ie")
+    present[third .. ((third:match("s$") or third:match("sh$")) and "es" or "s")] = past
+end
+
+local function tagSpeaker(clause, book)
     local tokens, verb = {}
     for token in clause:gmatch("%S+") do
         local i = #tokens + 1
         if i > 12 then return end
+        local mapped = book and (tokens[1] == "I" and first_person[token] or present[token])
+        if mapped then token = mapped end
         tokens[i] = token
         if speech[token:lower()] then
             if verb then return end
@@ -65,6 +90,13 @@ local function tagSpeaker(clause)
         end
     end
     if not verb then return end
+    -- A narrator can speak while performing another action. Restrict this
+    -- to an explicit first-person tag, never an action alone.
+    if book and tokens[1] == "I" and verb == 2 then
+        if tokens[3] == "as" and tokens[4] and extended_tags[tokens[2]] then return "@narrator" end
+        if tokens[3] == "the" and #tokens == 4 and tokens[4]:match("^%l+$")
+            and (tokens[2] == "asked" or tokens[2] == "told") then return "@narrator" end
+    end
     local first, last = 1, #tokens
     if links[tokens[first]:lower()] then first = first + 1 end
     if adverb(tokens[first]) then first = first + 1 end
@@ -103,6 +135,9 @@ local function tagSpeaker(clause)
         if tokens[last] == "had" then last = last - 1 end
     end
     if first > last then return end
+    if book and first == last and tokens[first] == "I" and verb > first then
+        return "@narrator"
+    end
     if first == last and pronouns[tokens[first]:lower()] then
         return nil, tokens[first]:lower()
     end
@@ -126,8 +161,62 @@ local function tagSpeaker(clause)
     return table.concat(tokens, " ", first, last)
 end
 
+-- In an inverted tag, a following delivery phrase can contain another
+-- name or speech verb. Parse only the subject before that phrase.
+local inverted_verbs = words("said asked replied answered whispered shouted muttered cried called")
+function Speakers.invertedName(after)
+    local verb, tail = after:match("^%s*(%l+)%s+(.+)")
+    if not inverted_verbs[verb] then return end
+    tail = normalize(tail)
+    local subject, rest = tail:match("^(.-)([.!?;,:].*)$")
+    subject = subject or tail
+    -- A colon introduces the next quote rather than attributing this one.
+    if rest and rest:match("^:") then return end
+    local name = {}
+    for word in subject:gmatch("%S+") do
+        if #name > 0 and (manner[word] or word == "at" or word == "again" or word == "back"
+            or word == "very" or adverb(word)) then break end
+        name[#name + 1] = word
+    end
+    return tagSpeaker(verb .. " " .. table.concat(name, " "), true)
+end
+
+function Speakers.deliveryName(after)
+    local name, tag, phrase = after:match("^%s*(%u[%a'%-]+)%s+(%l+)%s+(%l+)%s")
+    if name and inverted_verbs[tag] and (phrase == "as" or phrase == "while") then
+        return tagSpeaker(name .. " " .. tag, true)
+    end
+end
+
+-- Preserve the subject of a speech introduction through a relative
+-- clause, a fronted subordinate clause, or an adverb set off by commas.
+function Speakers.introName(before)
+    if not before:match("[,:]%s*$") then return end
+    before = normalize(before)
+    local subject, tag = before:match("^%s*([^,.!?;:]+),%s+who%s+[^,.!?;:]+,%s*(%l+)[,:]%s*$")
+    if subject and inverted_verbs[tag] then return tagSpeaker(subject .. " " .. tag, true) end
+    if before:match("^%s*When%s") or before:match("^%s*After%s") or before:match("^%s*As%s") then
+        subject, tag = before:match("%s([%u][%a'%-]+)%s+(%l+)[,:]%s*$")
+        if subject and inverted_verbs[tag] then return tagSpeaker(subject .. " " .. tag, true) end
+    end
+    local actor, action, description, speech_verb = before:match(
+        "^%s*(%u[%a'%-]+)%s+(%l+)([^%u,.!?;:]*)%s+and%s+(%l+)[,:]%s*$")
+    if actor and inverted_verbs[speech_verb] and action ~= "heard" and action ~= "watched"
+        and not description:find("%f[%a]who%f[%A]") and not description:find("%f[%a]that%f[%A]")
+        and not description:find("%f[%a]but%f[%A]") and not description:find("%f[%a]while%f[%A]")
+        and not description:find("%f[%a]and%f[%A]") then
+        return tagSpeaker(actor .. " " .. speech_verb, true)
+    end
+    local opening, last = before:match("^%s*(%u[%a'%-]+)%s+[^%u.!?;:]+%.%s*(%u[%a'%-]+%s+%l+[,:])%s*$")
+    if opening and last and (opening == "I" or last:match("^%S+") == opening) then
+        return tagSpeaker(last:sub(1, -2), true)
+    end
+    local clause, modifier = before:match("([^,.!?;:]+),%s*(%l+),%s*$")
+    if clause and adverb(modifier) then return tagSpeaker(clause, true) end
+end
+
 -- Only inspect short pieces of narration directly beside each quote.
-function Speakers.attribute(before, after, has_next_quote, split)
+function Speakers.attribute(before, after, has_next_quote, split, book)
     if before == "" and after == "" then return end
     local before_name, pre
     if before ~= "" then
@@ -136,14 +225,14 @@ function Speakers.attribute(before, after, has_next_quote, split)
         if stop then
             local start = stop - 1
             while start > 0 and not before:sub(start, start):find("[.!?;,:]") do start = start - 1 end
-            before_name, pre = tagSpeaker(before:sub(start + 1, stop - 1))
+            before_name, pre = tagSpeaker(before:sub(start + 1, stop - 1), book)
         end
     end
     if after == "" then return before_name, nil, pre end
     local dash = after:match("^%s*—") or after:match("^%s*–")
     local clause, punctuation, rest = normalize(after):match("^%s*,?%s*([^.!?;,:]+)([.!?;,:]?)(.*)$")
     local after_name, post
-    if clause then after_name, post = tagSpeaker(clause) end
+    if clause then after_name, post = tagSpeaker(clause, book) end
     local adjacent = has_next_quote and rest and rest:match("^%s*$")
     -- A comma inside the first quote marks a split sentence. Otherwise
     -- a comma or colon after the tag usually introduces the next speaker.
@@ -175,6 +264,14 @@ local gestures = words([[
     shrugged stiffened leaned scowled blinked straightened hesitated waved gestured
     swallowed stepped stood sat raised lifted pointed faced chuckled glared
 ]])
+local present_gestures = words([[
+    glances turns looks stares shakes grins nods frowns pauses sighs smiles
+    shrugs stiffens leans scowls blinks straightens hesitates waves gestures
+    swallows steps stands sits raises lifts points faces chuckles glares
+]])
+local function isGesture(verb, book)
+    return gestures[verb] or (book and present_gestures[verb])
+end
 local tag_actions = words([[
     stopped stirred passed pressed noted gave met saw indicated reached took returned
     composed came hid threw tried cleared slid moved put pulled swung hung set twisted
@@ -182,7 +279,7 @@ local tag_actions = words([[
 
 -- Keep the grammatical subject of "Nell turned to Jo, said: …".
 -- A new clause with its own subject must not inherit the first one.
-local function actionSubject(text, has_tag)
+local function actionSubject(text, has_tag, book)
     local name, rest = text:match("^%s*([A-Z][%a'%-]+)%s+(.+)$")
     if not name then return end
     if name == "The" then
@@ -193,21 +290,21 @@ local function actionSubject(text, has_tag)
         return
     end
     local verb, tail = rest:match("^(%l+)(.*)$")
-    if not gestures[verb] and not (has_tag and (actions[verb] or tag_actions[verb])) then return end
+    if not isGesture(verb, book) and not (has_tag and (actions[verb] or tag_actions[verb])) then return end
     if tail:find("[.!?;:]") or tail:match(",%s*%u") or tail:find("%sbut%s")
         or tail:find("%sand%s") or tail:find("%swho%s") or tail:find("%sthat%s")
         or tail:find("%swhen%s") or tail:find("%swhile%s") or tail:find("%sas%s") then return end
     return name:lower(), tail
 end
 
-local function fromAction(before, standalone)
+local function fromAction(before, standalone, book)
     local action, verb = before:match("^%s*(.-),%s*(%l+)[,:]%s*$")
     if not verb then action, verb = before:match("^%s*(.-)%s+and%s+(%l+)[,:]%s*$") end
-    if speech[verb] then return actionSubject(action, true) end
+    if speech[verb] then return actionSubject(action, true, book) end
     if standalone then
         action = before:match("^%s*(.-)%.%s*$")
         if action then
-            local name, tail = actionSubject(action, false)
+            local name, tail = actionSubject(action, false, book)
             if name and not tail:find("%u") and not tail:find("%sto%s") and not tail:find("%she%s")
                 and not tail:find("%sshe%s") and not tail:find("%sthey%s") then return name end
         end
@@ -216,7 +313,7 @@ end
 
 -- An object of a glance or gesture isn't a new subject. Accept a single
 -- addressee at the end, but reject a second sentence or independent clause.
-local function resumedSpeaker(before)
+local function resumedSpeaker(before, book)
     -- A single dependent action can interrupt a named speaker's line.
     -- Reject sentence breaks and indications of another voice.
     local clause, aside = before:match("^%s*([^.!?,:;]+),%s+([^.!?;:]+)[.,]%s*$")
@@ -229,15 +326,16 @@ local function resumedSpeaker(before)
         for word in action:gmatch("%a+") do
             if speech[word] then return end
         end
-        return tagSpeaker(clause)
+        return tagSpeaker(clause, book)
     end
     local tag, p, action, tail = before:match("^%s*([^.!?,:;]+)%.%s+(%u%l+)%s+(%l+)([^.!?;:]*)%.%s*$")
-    if not p or not pronouns[p:lower()] or not (gestures[action] or actions[action]) then return end
+    if not p or not pronouns[p:lower()] or not (isGesture(action, book) or actions[action]) then return end
     if tail:find("%u") and not (tail:match("^[%l%s]*%sat%s%u[%l%-]+$")
         or tail:match("^[%l%s]*%sto%s%u[%l%-]+$")) then return end
+    if book and (tag:match("^I%s") or tag:match("%stells?%s") or tag:match("%sasks%s")) then return end
     if tail:find("%sand%s") or tail:find("%sbut%s") or tag:match("%sto%s")
         or tag:match("%sasked%s") or tag:match("%stold%s") then return end
-    local name = tagSpeaker(tag)
+    local name = tagSpeaker(tag, book)
     if name and (not title_pronouns[name] or title_pronouns[name] == p:lower()) then return name end
 end
 
@@ -249,12 +347,56 @@ local extra_actions = words([[
 local possessives = { his = "he", her = "she", their = "they" }
 local body = words("eyes eye face head hands hand arms arm voice brow lips shoulders mouth fingers chin nose teeth")
 
-function Speakers.context(range, before, after, standalone, later)
+-- Descriptions are candidates only. Require corroboration during the
+-- book pass before giving any of them a color.
+local roles = words("man woman boy girl child pilot guard banker captain soldier officer priest doctor nurse driver servant messenger governor general king queen prince princess")
+local descriptors = words("old young tall short taller shorter blonde blond elderly younger older other dark pale thin bald large little")
+local relatives = words("mother father son daughter brother sister husband wife")
+local function description(text)
+    local article, role, verb = text:match("^%s*(%a+)%s+(%a+)%s+(%l+)%s*[.,!?:;]")
+    if not article then
+        local adjective, noun, tag = text:match("^%s*[Tt]he (%l+) (%l+) (%l+)%s*[.,!?:;]")
+        if descriptors[adjective] and roles[noun] and (speech[tag] or present[tag]) then
+            return "the " .. adjective .. " " .. noun
+        end
+        return
+    end
+    article = article:lower()
+    if not (speech[verb] or present[verb]) then return end
+    if article == "the" then
+        if role:match("^%u%l+$") and not role:match("s$") then return "the " .. role:lower() end
+        if roles[role] then return "the " .. role end
+    elseif (article == "his" or article == "her" or article == "my") and relatives[role] then
+        return article .. " " .. role
+    end
+end
+
+local function narratorBeat(text)
+    local action = text:match("^%s*I%s+([^.!?;:,]+)%.%s*$")
+    if not action then return false end
+    return action == "nod" or action == "shrug" or action == "smile" or action == "frown"
+        or action == "shake my head" or action == "pause" or action == "laugh"
+        or action == "sigh" or action == "grin" or action == "chuckle"
+        or action == "raise my eyebrows"
+end
+
+function Speakers.context(range, before, after, standalone, later, book)
+    if book and not range.speaker and not range.pronoun then
+        range.role = description(after)
+        if (standalone or later and after:match("^%s*$")) and narratorBeat(before) then
+            range.local_speaker = "@narrator"
+            return
+        end
+        if after:match("^%s*$") and later and before:match("^[^.!?;:,]+[.,]%s*$") then
+            range.role_bridge = description(before)
+        end
+    end
     if range.speaker then
         range.explicit = true
         local tag, cue = after:match("^%s*([^.!?,:;]+)%.%s+(%u%l+)%s+%l")
-        if cue and pronouns[cue:lower()] and tagSpeaker(tag) == range.speaker
-            and not tag:find("%sto%s") and not tag:find("%sasked%s") then
+        if cue and pronouns[cue:lower()] and tagSpeaker(tag, book) == range.speaker
+            and not tag:find("%sto%s") and not tag:find("%sasked%s") and not tag:find("%sasks%s")
+            and not tag:find("%stells%s") and range.speaker ~= "@narrator" then
             range.cue = cue:lower()
         elseif after:find(",", 1, true) then
             local owner, part = after:match("^%s*%u[%a'%-]+%s+%l+,%s+(%l+)%s+(%l+)")
@@ -263,9 +405,9 @@ function Speakers.context(range, before, after, standalone, later)
     elseif range.pronoun and not range.continued then
         before = before:gsub("%s+" .. range.pronoun:gsub("^%l", string.upper) .. "%s+%l+[,:]%s*$", "")
         local subject, action, rest = before:match("^%s*([A-Z][%a'%-]+)%s+(%l+)(.*)$")
-        if subject and not excluded[subject:lower()] and (actions[action] or gestures[action] or extra_actions[action]) then
+        if subject and not excluded[subject:lower()] and (actions[action] or isGesture(action, book) or extra_actions[action]) then
             local second = rest:match("%sand%s+(%l+)")
-            if rest:find("%u") or (second and not gestures[second] and not extra_actions[second])
+            if rest:find("%u") or (second and not isGesture(second, book) and not extra_actions[second])
                 or rest:match("%sbut%s+he%s") or rest:match("%sbut%s+she%s") then
                 range.ambiguous = true
             else
@@ -273,17 +415,17 @@ function Speakers.context(range, before, after, standalone, later)
                 range.action_only = extra_actions[action] or second ~= nil
             end
         elseif before:match("^%s*The ") then
-            local rank, tail = actionSubject(before:gsub("%.%s*$", ""), true)
+            local rank, tail = actionSubject(before:gsub("%.%s*$", ""), true, book)
             if rank and not tail:find("%u") then range.subject = rank end
         end
     elseif not range.pronoun and before ~= "" and (after:match("^%s*$") or after:match("^%s*%u")) then
         if later then
-            range.local_speaker, range.resume_pronoun = resumedSpeaker(before)
+            range.local_speaker, range.resume_pronoun = resumedSpeaker(before, book)
             local p, verb, tail = before:match("^%s*(%u%l+)%s+(%l+)([^.!?;:]*)%.%s*$")
-            if p and pronouns[p:lower()] and (gestures[verb] or actions[verb])
+            if p and pronouns[p:lower()] and (isGesture(verb, book) or actions[verb])
                 and not tail:find("%u") and not tail:find("%sand%s") then range.bridge = p:lower() end
         else
-            range.local_speaker = fromAction(before, standalone)
+            range.local_speaker = fromAction(before, standalone, book)
         end
     end
 end
@@ -394,7 +536,7 @@ function Speakers.infer(ranges, previous)
                 guesses = (guesses or 0) + 1
             end
         elseif not name and range.bare and not crowded and last and other and guesses and guesses < 4 then
-            name = other
+            if not range.address or other ~= range.address:lower() then name = other end
             guesses = guesses + 1
         end
         if not range.speaker then alternating = 0 end
@@ -460,9 +602,35 @@ function Speakers.infer(ranges, previous)
     return aliases
 end
 
-function Speakers.colorize(visible, boxes, previous, aliases)
+function Speakers.colorize(visible, boxes, previous, aliases, preferred)
     local history = { quotes = {}, names = {}, local_only = {} }
     local used = {}
+    -- Keep a returning voice in its preferred slot during a collision,
+    -- then prioritize frequent voices. Reserve all defaults before reuse.
+    if preferred then
+        local counts, names = {}, {}
+        for _, r in ipairs(visible) do
+            local name = r.speaker
+            if name then
+                if not counts[name] then names[#names + 1] = name end
+                counts[name] = (counts[name] or 0) + 1
+            end
+        end
+        table.sort(names, function(a, b)
+            if previous then
+                local keep_a = previous.names[a] == preferred[a]
+                local keep_b = previous.names[b] == preferred[b]
+                if keep_a ~= keep_b then return keep_a end
+            end
+            if counts[a] == counts[b] then return a < b end
+            return counts[a] > counts[b]
+        end)
+        for _, name in ipairs(names) do
+            local slot = preferred[name]
+            if not used[slot] then history.names[name], used[slot] = slot, true end
+        end
+        previous = nil
+    end
     -- Reserve the colors of recurring speakers before assigning any new ones.
     if previous then
         local expanded = {}
@@ -493,7 +661,7 @@ function Speakers.colorize(visible, boxes, previous, aliases)
                 end
             end
             if not color then
-                color = reuse
+                color = preferred and preferred[name] or reuse
                 reuse = reuse % COLOR_COUNT + 1
             end
             used[color] = true

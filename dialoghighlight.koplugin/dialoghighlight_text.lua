@@ -1,5 +1,7 @@
+local Scenes = require("dialoghighlight_scenes")
 local Blitbuffer = require("ffi/blitbuffer")
 local Speakers = require("dialoghighlight_speakers")
+local Graph = require("dialoghighlight_graph")
 local Screen = require("device").screen
 
 local Dialogue = {}
@@ -42,7 +44,7 @@ local function pointerAt(paragraph, index, after)
     end
 end
 
-local function collectRanges(paragraph, ranges, distinguish_speakers)
+local function collectRanges(paragraph, ranges, distinguish_speakers, book)
     local chars = paragraph.chars
     local stack = {}
 
@@ -75,9 +77,10 @@ local function collectRanges(paragraph, ranges, distinguish_speakers)
         end
     end
 
+    if #completed == 0 then return end
     -- Keep complete inner quotes if an outer opener was unmatched. Complete
     -- outer quotes absorb their inner quotes so those bands are painted once.
-    table.sort(completed, function(a, b) return a.first < b.first end)
+    if #completed > 1 then table.sort(completed, function(a, b) return a.first < b.first end) end
     local quotes, last = {}, 0
     for _, quote in ipairs(completed) do
         if quote.first > last and quote.last > quote.first + 1 then
@@ -95,7 +98,7 @@ local function collectRanges(paragraph, ranges, distinguish_speakers)
             local before = table.concat(chars, "", math.max(left, quote.first - 96), quote.first - 1)
             local after = table.concat(chars, "", quote.last + 1, math.min(right, quote.last + 96))
             local split = chars[quote.last - 1] == ","
-            local name, continuation, pronoun, next_pronoun = Speakers.attribute(before, after, next_quote ~= nil, split)
+            local name, continuation, pronoun, next_pronoun = Speakers.attribute(before, after, next_quote ~= nil, split, book)
             range.speaker = name or carried
             range.pronoun = pronoun or carried_pronoun
             range.continued = carried_pronoun ~= nil and not name
@@ -104,7 +107,40 @@ local function collectRanges(paragraph, ranges, distinguish_speakers)
             local end_mark = chars[quote.last - 1]
             local standalone = i == 1 and right == #chars and right <= quote.last + 96
                 and (end_mark == "." or end_mark == "!" or end_mark == "?") and after:match("^%s*$")
-            Speakers.context(range, complete_left and before or "", after, standalone, i > 1)
+            Speakers.context(range, complete_left and before or "", after, standalone, i > 1, book)
+            -- A colon or a comma after a finished line can introduce the
+            -- next speaker instead of identifying the preceding one.
+            if range.role and next_quote and after:match("[,:]%s*$") and not split then
+                range.role = nil
+            end
+            if book then
+                if not range.speaker and not range.pronoun and not range.role then
+                    if after:match("^%s*$") and complete_left then
+                        range.recovery_name = Speakers.introName(before)
+                    elseif not (next_quote and after:match("[,:]%s*$") and not split) then
+                        range.recovery_name = Speakers.invertedName(after) or Speakers.deliveryName(after)
+                    end
+                end
+                range.lead = complete_left and before:match("^%s*([A-Z][%a'%-]+)%s+%l")
+                range.blocked = i == 1 and (not complete_left or before:find("[.!?]%s+%u%l+%s+%l")
+                    or before:find("%sbut%s") or before:find("%sand%s+%u") or before:find("%swho%s"))
+                range.next_cue = before:match("[.]%s+(%u%l+)%s+%l")
+                range.aside = before:match("^%s*[^.!?]+,%s*%l") and not before:find("[.!?]%s+%S")
+                    and not before:find("hearing") and not before:find("listening")
+                range.recipient = before:find("%sto%s") or before:find("%stold%s") or before:find("%stells%s")
+                range.ends = after:match("^%s*$") ~= nil
+                    and (end_mark == "!" or end_mark == "?" or end_mark == "." or end_mark == "…")
+                range.later = i > 1
+                range.join = i > 1 and complete_left and not before:find("[;:]")
+                    and not before:find("%sbut%s") and not before:find("%sand%s+%u")
+                Scenes.clues(range, before, after)
+                range.question = end_mark == "?"
+                if range.question or end_mark == "." or end_mark == "!" then
+                    local ending = table.concat(chars, "", math.max(quote.first + 1, quote.last - 32), quote.last - 1)
+                    range.trailing_address = ending:match(",%s*(%u[%a'%-]+)[.!?]$")
+                end
+                range.address = table.concat(chars, "", quote.first + 1, math.min(quote.last - 1, quote.first + 32)):match("^(%u%l+),")
+            end
             range.paragraph = paragraph.index
             range.bare = #quotes == 1 and left >= quote.first - 96 and right <= quote.last + 96
                 and before:match("^%s*$") and after:match("^%s*$")
@@ -124,11 +160,7 @@ local function pagePointer(document, page)
     return pointer ~= "" and pointer or nil
 end
 
-function Dialogue.getBoxes(document, page, visible_pages, distinguish_speakers, previous)
-    local start = pagePointer(document, math.max(1, page - 1))
-    if not start then return {} end
-    local limit = pagePointer(document, page + visible_pages + 1)
-
+local function collect(document, start, limit, distinguish_speakers, tick, votes)
     local path = start:match("^(.*)%.%d+$")
     if path then
         -- A page may start midway through speech or an inline formatting tag.
@@ -143,18 +175,34 @@ function Dialogue.getBoxes(document, page, visible_pages, distinguish_speakers, 
         end
     end
 
-    local boxes, ranges = {}, {}
+    local ranges = {}
     local paragraph
     local paragraph_index = 0
     local pointer = start
+    local leads, context = {}, {}
+    local function finish()
+        if not paragraph then return end
+        if votes then
+            local text = table.concat(paragraph.chars, "", 1, math.min(96, #paragraph.chars))
+            Graph.narration(text, votes)
+            Scenes.observe(text, context, paragraph.index, paragraph.path)
+            if context[paragraph.index].boundary or context[paragraph.index].departing then
+                leads[paragraph.index] = false
+            else
+                leads[paragraph.index] = text:match("^%s*([A-Z][%a'%-]+)%s+%l")
+            end
+        end
+        collectRanges(paragraph, ranges, distinguish_speakers, votes ~= nil)
+    end
     -- Walk visible text nodes only. The numeric suffix is a Unicode character offset.
-    for _ = 1, 4096 do
+    for _ = 1, tick and math.huge or 4096 do
+        if tick then tick() end
         if not pointer or pointer == "" then break end
         local node_path = pointer:match("^(.*)%.%d+$")
         if node_path and node_path:match("/text%(") then
             local block = paragraphPath(node_path)
             if not paragraph or paragraph.path ~= block then
-                if paragraph then collectRanges(paragraph, ranges, distinguish_speakers) end
+                finish()
                 paragraph = nil
                 if limit and (document:compareXPointers(limit, pointer) or 0) >= 0 then break end
                 paragraph_index = paragraph_index + 1
@@ -181,24 +229,48 @@ function Dialogue.getBoxes(document, page, visible_pages, distinguish_speakers, 
             pointer = following
         end
     end
-    if paragraph then collectRanges(paragraph, ranges, distinguish_speakers) end
+    finish()
 
+    return ranges, leads, context
+end
+
+function Dialogue.scanBook(document, tick)
+    local votes = {}
+    local start = assert(pagePointer(document, 1), "Missing book start")
+    local ranges, leads, context = collect(document, start, nil, true, tick, votes)
+    return Graph.build(ranges, votes, tick, leads, context)
+end
+
+function Dialogue.getBoxes(document, page, visible_pages, distinguish_speakers, previous, graph)
+    local start = pagePointer(document, math.max(1, page - 1))
+    if not start then return {} end
+    local limit = pagePointer(document, page + visible_pages + 1)
+    local ranges, boxes, first = nil, {}, 1
+    if graph then
+        ranges, first = graph.ranges, Graph.firstRange(graph, document, start)
+    else
+        ranges = collect(document, start, limit, distinguish_speakers)
+    end
     local visible, aliases
     if distinguish_speakers then
-        aliases = Speakers.infer(ranges, previous)
+        if not graph then aliases = Speakers.infer(ranges, previous) end
         visible = {}
     end
-    for _, range in ipairs(ranges) do
+    for i = first, #ranges do
+        local range = ranges[i]
+        if graph and limit and document:compareXPointers(limit, range[1]) >= 0 then break end
         local first_box = #boxes + 1
         for _, box in ipairs(document:getScreenBoxesFromPositions(range[1], range[2], true)) do
             if box.w > 0 and box.h > 0 then boxes[#boxes + 1] = box end
         end
         if visible and #boxes >= first_box then
+            -- Keep page-specific box offsets out of the shared book index.
+            if graph then range = {range[1], range[2], speaker = range.speaker} end
             range.first_box, range.last_box = first_box, #boxes
             visible[#visible + 1] = range
         end
     end
-    if visible then return boxes, Speakers.colorize(visible, boxes, previous, aliases) end
+    if visible then return boxes, Speakers.colorize(visible, boxes, previous, aliases, graph and graph.colors) end
     return boxes
 end
 

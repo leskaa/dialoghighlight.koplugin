@@ -6,33 +6,49 @@ Dialogue Highlight automatically shades quoted speech and lines that begin with 
 
 ![Pastel blue dialogue highlighting in light and night mode](docs/screenshots/koreader-dialogue-preview.png)
 
-The default is pastel blue at 70% opacity. Choose from five pastels and three greys. On monochrome screens, the tints appear in grey. Detection uses punctuation, so results depend on how the book marks dialogue. Fixed-layout PDFs are outside the plugin’s scope.
+The default is pastel blue at 70% opacity. Choose from six pastels and three greys. On monochrome screens, the tints appear in grey. Detection uses punctuation, so results depend on how the book marks dialogue. Fixed-layout PDFs are outside the plugin’s scope.
 
-[Compare all eight presets](docs/screenshots/koreader-preset-preview.png)
+[Compare the original eight presets](docs/screenshots/koreader-preset-preview.png)
 
 ## Speaker Distinction (Experimental)
 
-Turn on **Speaker Distinction (Experimental)** under **Tools → More tools → Dialogue highlight**. The option is off by default. Identified speakers keep their colors across adjacent pages. When the speaker is unclear, the plugin uses your **Fallback color**.
+Turn on **Speaker Distinction (Experimental)** under **Tools → More tools → Dialogue highlight**. The option is off by default. The plugin assigns each recognized speaker a preferred pastel for the whole book. When the speaker is unclear, the plugin uses your **Fallback color**.
 
-These screenshots show the same sample EPUB in KOReader at 70% opacity. Mara speaks in blue, Theo in mint, Nell in lilac, Finn in rose, and Ada in peach. Notice how Ada’s two lines keep the same color on either side of “Ada said.”
+When you open a book with this option enabled, KOReader scans the text in short steps while you read. Highlighting starts immediately using nearby dialogue. Once the scan finishes, the page refreshes with the book’s speaker colors. The index stays in memory until you close the book or turn off the feature. It contains text positions and speaker information. No book text is sent anywhere.
+
+The plugin gives different colors to speakers who often talk to each other. Speakers in separate scenes can share a color. When two speakers with the same color appear together, the plugin can temporarily move one to a free pastel. With more than six speakers on a page, some colors must repeat.
+
+These KOReader screenshots show an unabridged passage from the Plaza Hotel scene in [Chapter VII of F. Scott Fitzgerald’s *The Great Gatsby*](https://www.gutenberg.org/ebooks/64317) at 70% opacity.
+
+Jordan appears in blue, Daisy in mint, Tom in lilac, Gatsby in rose and Nick in peach. The plugin assigned a speaker to nine of the ten quotations. Jordan’s “Excuse me” uses the fallback color.
 
 | Light mode | Night mode |
 | --- | --- |
-| ![Five speakers highlighted in pastel colors on a white page](docs/screenshots/speakers-light.png) | ![The same five speakers with subtle tints on a black page](docs/screenshots/speakers-night.png) |
+| ![Five speakers highlighted in the Plaza Hotel scene in light mode](docs/screenshots/gatsby-light.png) | ![The same passage with five speaker colors in night mode](docs/screenshots/gatsby-night.png) |
 
-The plugin checks up to 96 characters on each side of a quote. It recognizes tags such as “Dr. Vale whispered” and “asked Mara quietly,” including tags that interrupt a sentence. It matches first or last names to a unique nearby full name. Shared surnames and pronouns can be ambiguous. It guesses up to four untagged turns in a two-person exchange and stops guessing when a third speaker joins.
+The plugin checks up to 96 characters on each side of a quote. It recognizes tags such as “Dr. Vale whispered” and “asked Mara quietly,” including tags that interrupt a sentence. It can connect a short name to a unique full name across chapters. Shared surnames and pronouns can be ambiguous. During the scan, the plugin checks up to eight paragraphs in each direction for alternating replies between familiar speakers. A nearby conflicting turn or a direct address to the proposed speaker can block the guess. This works best when two people reliably take turns.
 
-The detector also recognizes some capitalized titles such as “the Duke” and “the Baron.” It treats each title as a local speaker and may give the same character a different color when the book switches between a title and a personal name.
+The full scan recognizes first-person speech tags such as *“Ready?” I ask* and present-tense actions such as *Jo nods. “Yes.”* Repeated first-person actions help the scan identify the viewpoint. A narrator who introduces themselves by name in the narration can receive that character’s color. Unnamed narrators share a fallback identity. The word “I” inside a quotation alone does not identify the narrator.
+
+The detector also recognizes some capitalized titles such as “the Duke” and “the Baron.” It treats each title as a separate identity and may give the same character a different color when the book switches between a title and a personal name.
 
 It can follow a speaker through a short gesture, as in *“Wait,” Jo said. They nodded. “Now.”* It also recognizes compound tags such as *Nell glanced at Ada, said: “Coffee.”* When a single gesture introduces a complete line, the plugin can use that clue for the line itself without using it to guess who speaks next.
 
+The scan can also follow a descriptive tag such as *the guard said* or *his mother asked* when it repeats within an exchange or connects two parts of a line. A paragraph without dialogue resets those labels. They do not teach the detector who a pronoun refers to. Two people described the same way in a single exchange may still share a color.
+
 ### Pronoun resolution
 
-For tags like “he said,” “she asked,” or “they replied,” the plugin requires four points of evidence. A single named subject performing a recognized action in the same paragraph earns four points. For example, in *Theo nodded. “Follow me,” he said*, Theo gets the line. A matching pronoun learned from a named tag and nearby narration, or suggested by a title such as “the Duke,” earns three points. A consistent turn in a two-person exchange or continuation within a paragraph adds one.
+For tags like “he said,” “she asked,” or “they replied,” one local rule requires four points of evidence. A single named subject performing a recognized action in the same paragraph earns four points. For example, in *Theo nodded. “Follow me,” he said*, Theo gets the line. A matching pronoun learned from a named tag and nearby narration, or suggested by a title such as “the Duke,” earns three points. A consistent turn in a two-person exchange or continuation within a paragraph adds one.
 
-Conflicting cues or insufficient evidence leave the line in the fallback color. The plugin clears learned associations after a break in the dialogue. It uses local rules and does not build a book-wide character database.
+After the scan, the plugin can use evidence from other chapters to resolve an unclear pronoun. It needs at least two observations for a speaker with 90% agreement. To choose between two recently named speakers, it looks for repeated interactions and distinct pronoun cues. When only one speaker was named recently, the scan can look ahead up to three paragraphs for a familiar conversation partner. A break in the exchange, a third recent voice or weak evidence blocks that guess. A later pass scores matching names in dialogue and narration up to ten paragraphs away. It requires a clear lead over competing candidates and skips visible scene separators. The fallback color remains available for unresolved lines. These rules can still misidentify a speaker, especially when several characters share a pronoun or a speaker takes two turns in a row.
 
 The detector can also use possessive clues such as *Nell said, her voice low* to distinguish two recently named speakers. It looks back up to four paragraphs for the pair. It can follow short actions between quotes, as in *Jo said, “Yes.” She paused. “Now.”*
+
+### Scene context
+
+The scan uses chapter headings and scene separators to limit which characters it considers. It can connect descriptions such as *Nell, the captain,* to a known speaker or identify a relative from an explicit introduction. Conflicting introductions disable that association. Unmarked scene changes and ambiguous family references can still cause errors.
+
+For a two-person conversation, the scan scores possible sequences of replies in both directions. A split quotation counts as one turn. The scan can leave a line unresolved when two interpretations score equally. These calculations run during indexing. Turning pages uses the resulting speaker assignments.
 
 ## Settings
 
@@ -54,6 +70,8 @@ plugins/
 └── dialoghighlight.koplugin/
     ├── LICENSE
     ├── _meta.lua
+    ├── dialoghighlight_graph.lua
+    ├── dialoghighlight_scenes.lua
     ├── dialoghighlight_speakers.lua
     ├── dialoghighlight_text.lua
     └── main.lua
@@ -61,7 +79,7 @@ plugins/
 
 ## Tests and benchmarks
 
-GitHub Actions runs unit tests and a KOReader EPUB integration test on every push and pull request. Each plugin source file must reach 80% line coverage. The integration test checks dialogue, narration and speaker colors across page turns in light and night mode.
+GitHub Actions runs unit tests and a KOReader EPUB integration test on every push and pull request. Each plugin source file must reach 80% line coverage. The integration test checks the book scan, speaker colors and unchanged narration across page turns and jumps in light and night mode.
 
 [Run the tests locally](tests/README.md) · [View benchmark results](tests/RESULTS.md)
 
