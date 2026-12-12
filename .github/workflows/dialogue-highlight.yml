@@ -1,0 +1,83 @@
+name: Dialogue Highlight tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  unit:
+    name: Unit tests and coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Install LuaJIT
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends luajit
+
+      - name: Set up LuaCov 0.17.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --max-time 90 \
+            https://codeload.github.com/lunarmodules/luacov/tar.gz/refs/tags/v0.17.0 \
+            --output luacov-0.17.0.tar.gz
+          echo '791a4a93a21b7288b1555cda8b7ad1ee0540ea606bd5dcc1028e76eeaec0e3d3  luacov-0.17.0.tar.gz' |
+            sha256sum --check
+          tar -xzf luacov-0.17.0.tar.gz
+
+      - name: Run unit tests and enforce 80% line coverage per file
+        env:
+          LUA_PATH: ${{ runner.temp }}/luacov-0.17.0/src/?.lua;${{ runner.temp }}/luacov-0.17.0/src/?/init.lua;;
+        run: bash tests/run.sh "$RUNNER_TEMP/dialoghighlight-coverage.txt"
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dialogue-highlight-coverage
+          path: ${{ runner.temp }}/dialoghighlight-coverage.txt
+          if-no-files-found: warn
+
+  integration:
+    name: KOReader EPUB integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Extract KOReader v2026.07.1
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            https://github.com/koreader/koreader/releases/download/v2026.07.1/koreader-v2026.07.1-x86_64.AppImage \
+            --output koreader.AppImage
+          echo 'e60ed106cf4e824d50394a259b3aa6c46fb1daee189df73a1734e5732b5dc245  koreader.AppImage' |
+            sha256sum --check
+          chmod +x koreader.AppImage
+          ./koreader.AppImage --appimage-extract > /dev/null
+
+      - name: Run the EPUB test in light and night mode
+        env:
+          KO_TEST_ARTIFACTS: ${{ runner.temp }}/dialogue-highlight-integration
+        run: bash tests/integration/run.sh "$RUNNER_TEMP/squashfs-root/AppRun"
+
+      - name: Upload KOReader log and screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dialogue-highlight-integration
+          path: |
+            ${{ runner.temp }}/dialogue-highlight-integration/*/koreader.log
+            ${{ runner.temp }}/dialogue-highlight-integration/*/*.png
+          if-no-files-found: warn

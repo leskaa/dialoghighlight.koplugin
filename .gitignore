@@ -1,0 +1,9 @@
+/work/
+/outputs/
+/dialoghighlight-coverage.txt
+*.zip
+*.epub
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
