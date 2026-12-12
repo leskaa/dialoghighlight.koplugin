@@ -19,7 +19,7 @@ return {
     { "previous narrator not evidence", {"Jo stopped.", "“Why?” she asked."}, {false} },
     { "two voices reestablished after third", {"“Hi,” Kit said from the hall.", "“One,” Jo said.", "“Two,” Max said.", "“Three,” Jo said.", "“Four,” Max said.", "“Five.”"}, {"kit","jo","max","jo","max","jo"} },
     { "split lines do not establish four turns", {"“Hi,” Kit said.", "“One,” Jo said. “Yes.”", "“Two,” Max said. “Now.”", "“Three,” Jo said.", "“Four.”"}, {"kit","jo","jo","max","max","jo",false} },
-    -- Original examples based on constructions in The Lost Metal.
+    -- Interrupted dialogue, delivery phrases and returning speakers.
     { "participial continuation", {"“Maybe,” Nell said, folding her arms. “Or maybe not.”"}, {"nell","nell"} },
     { "participial interruption", {"“This,” Iris said, nodding, “is the spot.”"}, {"iris","iris"} },
     { "modified action", {"“Wait,” Jo said, carefully turning the key. “Now.”"}, {"jo","jo"} },
@@ -97,7 +97,7 @@ return {
     { "first person not resolved", {"Nell smiled. “Go,” I said."}, {false} },
     { "anonymous action", {"She stared. “Go,” she said."}, {false} },
     { "short subject alias", {"“Here,” Ada Ray said.", "Ada nodded. “Yes,” she said."}, {"ada ray","ada ray"} },
-    -- Original examples modeled on tag patterns found in a local EPUB.
+    -- Titles, uncommon speech verbs and ambiguous subjects.
     { "recurring ranks", {"‘Tea?’ the Baron asked.", "‘Please,’ the Duke said.", "‘Two cups,’ the Baron said."},
         {"the baron","the duke","the baron"} },
     { "inverted rank", {"‘One more,’ said the Count."}, {"the count"} },

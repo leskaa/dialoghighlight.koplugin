@@ -59,27 +59,11 @@ plugins/
     └── main.lua
 ```
 
-## Tests
+## Tests and benchmarks
 
-The [v2.6.0 comparison](tests/two-book-comparison.md) covers pronoun resolution and scan times in both The Lost Metal and Dune.
+GitHub Actions runs unit tests and a KOReader EPUB integration test on every push and pull request. Each plugin source file must reach 80% line coverage. The integration test checks dialogue, narration and speaker colors across page turns in light and night mode.
 
-The [Lost Metal benchmark](tests/lost-metal.md) compares v2.5.0 with v2.4.0 and includes instructions for running the comparison on a local EPUB.
-
-The [v2.4.0 benchmark](tests/recognition-comparison.md) breaks down missed attributions and compares assignment rates and scan times with v2.3.0.
-
-GitHub Actions runs the unit and EPUB integration tests on pushes and pull requests. Both jobs publish their results in the workflow run’s artifacts.
-
-The [unit tests](tests/README.txt) require LuaJIT and LuaCov and enforce 80% line coverage per plugin source file. The [speaker passages](tests/speaker_cases.lua) check both named speakers and cases where the fallback color should apply.
-
-The integration test opens a sample EPUB in a temporary KOReader profile. It checks rendered pixels on both sides of a page turn, including narration beside a quote, in light and night mode. Run it from this directory on Linux or Ubuntu WSL with Bash, Python 3, and GNU `timeout`. The test was verified with the [KOReader v2026.07.1 x86-64 AppImage](https://github.com/koreader/koreader/releases/tag/v2026.07.1).
-
-```sh
-chmod +x /path/to/koreader.AppImage
-(cd /path/to/appimage-workdir && /path/to/koreader.AppImage --appimage-extract)
-bash tests/integration/run.sh /path/to/appimage-workdir/squashfs-root/AppRun
-```
-
-Set `KO_TEST_ARTIFACTS` to a directory if you want to keep the screenshots and KOReader log.
+[Run the tests locally](tests/README.md) · [View benchmark results](tests/RESULTS.md)
 
 ## Releases
 
