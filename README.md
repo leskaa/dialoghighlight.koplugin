@@ -1,5 +1,7 @@
 # Dialogue Highlight for KOReader
 
+[![CI](https://github.com/leskaa/dialoghighlight.koplugin/actions/workflows/dialogue-highlight.yml/badge.svg?branch=main)](https://github.com/leskaa/dialoghighlight.koplugin/actions/workflows/dialogue-highlight.yml) [![Latest release](https://img.shields.io/github/v/release/leskaa/dialoghighlight.koplugin)](https://github.com/leskaa/dialoghighlight.koplugin/releases/latest)
+
 Dialogue Highlight automatically shades quoted speech and lines that begin with a dialogue dash in reflowable books such as EPUBs. The tint follows the words as they wrap and continue onto the next page. It works in light and night mode and keeps your book and saved annotations intact.
 
 ![Pastel blue dialogue highlighting in light and night mode](docs/screenshots/koreader-dialogue-preview.png)
@@ -40,7 +42,7 @@ The detector can also use possessive clues such as *Nell said, her voice low* to
 
 ## Installation
 
-1. Download `dialoghighlight.koplugin.zip` from the latest GitHub release and extract it. To install from source, use the [plugin folder](dialoghighlight.koplugin/) directly.
+1. Download [dialoghighlight.koplugin.zip](https://github.com/leskaa/dialoghighlight.koplugin/releases/latest/download/dialoghighlight.koplugin.zip) and extract it. To install from source, use the [plugin folder](dialoghighlight.koplugin/) directly.
 2. Copy the extracted `dialoghighlight.koplugin` folder into your KOReader `plugins/` directory. On Kobo, this is usually `.adds/koreader/plugins/`. When updating, replace the earlier `dialoghighlight.koplugin` folder.
 3. If you installed the original `2-faint-blue-dialog-highlight.lua` popup patch, disable it in Patch Management or remove it from KOReader’s `patches/` folder.
 4. Restart KOReader and open a book. Go to **Tools → More tools → Dialogue highlight** to toggle the effect, choose a preset, or change opacity.
