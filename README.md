@@ -1,6 +1,6 @@
 # Dialogue Highlight for KOReader
 
-[![CI](https://github.com/leskaa/dialoghighlight.koplugin/actions/workflows/dialogue-highlight.yml/badge.svg?branch=main)](https://github.com/leskaa/dialoghighlight.koplugin/actions/workflows/dialogue-highlight.yml) [![Latest release](https://img.shields.io/github/v/release/leskaa/dialoghighlight.koplugin)](https://github.com/leskaa/dialoghighlight.koplugin/releases/latest)
+[![CI](https://github.com/leskaa/dialoghighlight.koplugin/actions/workflows/dialogue-highlight.yml/badge.svg?branch=main)](https://github.com/leskaa/dialoghighlight.koplugin/actions/workflows/dialogue-highlight.yml) [![Latest release](https://img.shields.io/github/v/release/leskaa/dialoghighlight.koplugin)](https://github.com/leskaa/dialoghighlight.koplugin/releases/latest) [![Line coverage](https://raw.githubusercontent.com/leskaa/dialoghighlight.koplugin/coverage-badge/coverage.svg)](https://github.com/leskaa/dialoghighlight.koplugin/actions/workflows/dialogue-highlight.yml?query=branch%3Amain)
 
 Dialogue Highlight automatically shades quoted speech and lines that begin with a dialogue dash in reflowable books such as EPUBs. The tint follows the words as they wrap and continue onto the next page. It works in light and night mode and keeps your book and saved annotations intact.
 

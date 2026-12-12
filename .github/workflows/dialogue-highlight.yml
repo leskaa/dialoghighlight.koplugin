@@ -58,6 +58,42 @@ jobs:
           path: ${{ runner.temp }}/dialoghighlight-coverage.txt
           if-no-files-found: warn
 
+  badge:
+    name: Update coverage badge
+    needs: [unit, integration]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    concurrency: coverage-badge
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dialogue-highlight-coverage
+          path: ${{ runner.temp }}
+      - name: Publish SVG on a dedicated branch
+        run: |
+          if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main."
+            exit 0
+          fi
+          python3 .github/scripts/coverage_badge.py "$RUNNER_TEMP/dialoghighlight-coverage.txt" > "$RUNNER_TEMP/coverage.svg"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin refs/heads/coverage-badge; then
+            git fetch origin refs/heads/coverage-badge
+            git switch -c coverage-badge FETCH_HEAD
+          else
+            git switch --orphan coverage-badge
+          fi
+          cp "$RUNNER_TEMP/coverage.svg" coverage.svg
+          git add coverage.svg
+          if ! git diff --cached --quiet; then
+            git commit -m "ci: refresh coverage badge"
+            git push origin HEAD:coverage-badge
+          fi
+
   integration:
     name: KOReader EPUB integration
     runs-on: ubuntu-24.04
