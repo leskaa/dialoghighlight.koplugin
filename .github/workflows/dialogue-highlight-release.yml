@@ -8,9 +8,9 @@ on:
 permissions:
   contents: read
 
-# Allow different PRs to release independently and serialize retries for one PR.
+# Serialize version selection and publication across merges.
 concurrency:
-  group: dialogue-highlight-release-pr-${{ github.event.number }}
+  group: dialogue-highlight-release
   cancel-in-progress: false
 
 defaults:
@@ -20,6 +20,8 @@ defaults:
 jobs:
   package:
     name: Package merged plugin
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -32,17 +34,16 @@ jobs:
           persist-credentials: false
 
       - name: Create the installable ZIP from the merged commit
+        id: package
         env:
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
           # Read the committed plugin files from main without running PR code.
           git merge-base --is-ancestor "$MERGE_SHA" HEAD
-          git cat-file -e "$MERGE_SHA:dialoghighlight.koplugin/_meta.lua"
-          git cat-file -e "$MERGE_SHA:dialoghighlight.koplugin/main.lua"
-          git archive --format=zip --output="$RUNNER_TEMP/dialoghighlight.koplugin.zip" \
-            "$MERGE_SHA" dialoghighlight.koplugin
+          python3 .github/scripts/release.py "$RUNNER_TEMP/dialoghighlight.koplugin.zip"
 
       - name: Save the release ZIP
+        if: steps.package.outputs.tag != ''
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: dialogue-highlight-release-zip
@@ -50,9 +51,16 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  verify:
+    needs: package
+    if: needs.package.outputs.tag != ''
+    uses: ./.github/workflows/dialogue-highlight.yml
+    with:
+      commit: ${{ github.event.pull_request.merge_commit_sha }}
+
   publish:
     name: Publish GitHub Release
-    needs: package
+    needs: [package, verify]
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -67,10 +75,9 @@ jobs:
       - name: Publish the release with its ZIP
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.number }}
+          tag: ${{ needs.package.outputs.tag }}
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
-          tag="dialogue-highlight-pr-$PR_NUMBER"
           asset="dialoghighlight.koplugin.zip"
           zip_path="$RUNNER_TEMP/$asset"
           test -s "$zip_path"
@@ -87,8 +94,8 @@ jobs:
             gh release upload "$tag" "$zip_path" --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$tag" "$zip_path" --repo "$GITHUB_REPOSITORY" \
-              --target "$MERGE_SHA" --draft --title "Dialogue Highlight · PR #$PR_NUMBER" \
-              --notes "Install the attached dialoghighlight.koplugin.zip from merged PR #$PR_NUMBER ($MERGE_SHA)."
+              --target "$MERGE_SHA" --draft --title "Dialogue Highlight $tag" \
+              --generate-notes --notes "Install the attached dialoghighlight.koplugin.zip."
           fi
 
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false

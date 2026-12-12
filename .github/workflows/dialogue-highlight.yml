@@ -1,6 +1,13 @@
 name: Dialogue Highlight tests
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -17,7 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
+          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
+
+      - name: Verify semantic versioning and ZIP contents
+        run: python3 tests/test_release.py
 
       - name: Install LuaJIT
         run: |
@@ -54,6 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
+          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
       - name: Extract KOReader v2026.07.1

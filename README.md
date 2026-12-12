@@ -67,7 +67,18 @@ GitHub Actions runs unit tests and a KOReader EPUB integration test on every pus
 
 ## Releases
 
-When a pull request is merged into `main`, `.github/workflows/dialogue-highlight-release.yml` publishes a GitHub Release tagged `dialogue-highlight-pr-<number>`. Download `dialoghighlight.koplugin.zip` from its **Assets** section. The ZIP contains the plugin from that pull request’s merged commit.
+When a PR merges into `main`, the [release workflow](.github/workflows/dialogue-highlight-release.yml) checks non-merge commits since the highest reachable stable `vMAJOR.MINOR.PATCH` tag. The largest change determines a single version bump.
+
+| Commit example | Bump | From v2.6.0 |
+| --- | --- | --- |
+| `fix: handle nested quotes` or `perf(reader): cache results` | Patch | v2.6.1 |
+| `feat(menu): add a preset` | Minor | v2.7.0 |
+| `feat!: replace settings` or a `BREAKING CHANGE:` footer | Major | v3.0.0 |
+| `docs:`, `test:`, `chore:` or unrecognized prefixes alone | None | No release |
+
+For squash merges, put the prefix in the final squash commit title. Direct pushes run CI and count toward the next merged PR. The workflow packages the merged commit and stamps the numeric version into the ZIP’s `_meta.lua`. The source file stays unchanged.
+
+Publication waits for the unit and integration jobs to pass on the merged commit. GitHub generates the release notes. Install the attached `dialoghighlight.koplugin.zip` for the versioned build.
 
 ## License
 
