@@ -1,4 +1,5 @@
 local Dialogue = require("dialoghighlight_text")
+local Speakers = require("dialoghighlight_speakers")
 local SpinWidget = require("ui/widget/spinwidget")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -14,6 +15,7 @@ local PRESETS = {
     { id = "lilac",  text = _("Pastel lilac"),  rgb = { 222, 207, 246 } },
     { id = "rose",   text = _("Pastel rose"),   rgb = { 250, 205, 218 } },
     { id = "peach",  text = _("Pastel peach"),  rgb = { 252, 219, 187 } },
+    { id = "lemon",  text = _("Pastel lemon"),  rgb = { 241, 243, 164 } },
     { id = "silver", text = _("Light grey"),    rgb = { 221, 221, 221 } },
     { id = "grey",   text = _("Medium grey"),   rgb = { 187, 187, 187 } },
     { id = "slate",  text = _("Dark grey"),     rgb = { 145, 145, 145 } },
@@ -23,7 +25,7 @@ local presets_by_id = {}
 local speaker_palette = {}
 for i, preset in ipairs(PRESETS) do
     presets_by_id[preset.id] = preset
-    if i <= 5 then speaker_palette[i] = preset.rgb end
+    if i <= Speakers.COLOR_COUNT then speaker_palette[i] = preset.rgb end
 end
 
 local DialogHighlight = WidgetContainer:extend{
@@ -54,6 +56,47 @@ function DialogHighlight:init()
     end
 end
 
+-- Slice the first pass across UI ticks. Until it finishes the reader keeps
+-- using the local detector. The completed graph belongs to this reader only.
+function DialogHighlight:advanceScan()
+    local ok, result = coroutine.resume(self.scan)
+    if not ok then
+        self.scan, self.scan_failed = nil, true
+        require("logger").warn("Dialogue scan failed", result)
+    elseif result then
+        self.scan, self.graph, self.cache = nil, result, nil
+        UIManager:setDirty("all","partial")
+    end
+end
+
+function DialogHighlight:startScan()
+    local doc = self.ui.document
+    self.scan = coroutine.create(function()
+        local remaining, start = 32, os.clock()
+        return Dialogue.scanBook(doc, function()
+            remaining = remaining - 1
+            if remaining == 0 then
+                if os.clock() - start >= 0.006 then
+                    coroutine.yield()
+                    start = os.clock()
+                end
+                remaining = 32
+            end
+        end)
+    end)
+    local function step()
+        if self.scan_step ~= step then return end
+        self:advanceScan()
+        if self.scan then UIManager:scheduleIn(0.01, step) end
+    end
+    self.scan_step = step
+    UIManager:scheduleIn(0, step)
+end
+
+function DialogHighlight:onCloseDocument()
+    self.scan_step, self.scan, self.graph, self.cache, self.scan_failed = nil, nil, nil, nil, nil
+end
+
 function DialogHighlight:drawDialogue(bb, x, y)
     if not self.settings.enabled or self.settings.opacity == 0 then return end
     local document, view = self.ui.document, self.ui.view
@@ -64,6 +107,9 @@ function DialogHighlight:drawDialogue(bb, x, y)
     local pages = document:getVisiblePageCount()
     local layout = document:getDocumentRenderingHash(true)
     local distinguish = self.settings.speaker_distinction
+    if distinguish and not self.graph and not self.scan and not self.scan_failed and document._document then
+        self:startScan()
+    end
     local cache = self.cache
     if not cache or cache.page ~= page or cache.pos ~= pos or cache.pages ~= pages
         or cache.layout ~= layout or cache.mode ~= view.view_mode
@@ -73,7 +119,7 @@ function DialogHighlight:drawDialogue(bb, x, y)
         if cache and cache.layout == layout and math.abs(cache.page - page) <= math.max(cache.pages, pages) then
             previous = cache.speakers
         end
-        local boxes, speakers = Dialogue.getBoxes(document, page, pages, distinguish, previous)
+        local boxes, speakers = Dialogue.getBoxes(document, page, pages, distinguish, previous, self.graph)
         cache = {
             page = page, pos = pos, pages = pages, layout = layout, mode = view.view_mode,
             width = view.visible_area.w, height = view.visible_area.h,
@@ -87,6 +133,7 @@ end
 
 function DialogHighlight:applySetting(key, value)
     self.settings[key] = value
+    if not value and (key == "speaker_distinction" or key == "enabled") then self:onCloseDocument() end
     G_reader_settings:saveSetting(SETTINGS_KEY, self.settings)
     G_reader_settings:flush()
     UIManager:setDirty("all", "partial")
@@ -148,7 +195,7 @@ function DialogHighlight:addToMainMenu(menu_items)
                 callback = function()
                     self:applySetting("speaker_distinction", not self.settings.speaker_distinction)
                 end,
-                help_text = _("Use five pastel colors for speakers inferred from nearby dialogue tags. "
+                help_text = _("Use six pastel colors for speakers identified during the book scan. "
                     .. "Unclear speakers use the fallback color."),
             },
         },

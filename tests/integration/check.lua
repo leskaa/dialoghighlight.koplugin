@@ -83,7 +83,7 @@ local function run()
     local document = reader.document
     assert(document.provider == "crengine" and document.been_rendered, "Expected a rendered CREngine book")
     assert(Screen:isColorEnabled() and reader.view.view_mode == "page", "Expected paged rendering in color")
-    assert(reader:getCurrentPage() == 1 and document:getPageCount() >= 2, "Expected a two-page fixture")
+    assert(reader:getCurrentPage() == 1 and document:getPageCount() == 3, "Expected a three-page fixture")
     assert(plugin.settings.enabled and plugin.settings.color == "blue" and plugin.settings.opacity == 70,
         "Unexpected plugin defaults")
 
@@ -99,6 +99,14 @@ local function run()
     local action = findRange(document, "Theo nodded")
     local compound = findRange(document, "Mind the step")
     local listener = findRange(document, "Theo glanced at Mara")
+    local inferred = findRange(document, "Listen again")
+    local answer = findRange(document, "The bell")
+    local narrator = findRange(document, "Come closer")
+    local narrator_tag = findRange(document, "I whisper.")
+    local rose = findRange(document, "I see a boat")
+    local peach = findRange(document, "Down by the reeds")
+    local lemon = findRange(document, "Pass me the rope")
+    local evidence = findRange(document, "Mara raised her hand")
     for _, mode in ipairs{ "light", "night" } do
         local night = mode == "night"
         reader:handleEvent(Event:new("SetNightMode", night))
@@ -115,6 +123,11 @@ local function run()
         Screen:shot(output .. "/" .. mode .. "-page2-off.png")
         turn(reader, -1, 1)
 
+        reader.rolling:onGotoPage(3)
+        UIManager:forceRePaint()
+        local third_baseline = Screen.bb:copy()
+        reader.rolling:onGotoPage(1)
+        UIManager:forceRePaint()
         plugin:applySetting("enabled", true)
         UIManager:forceRePaint()
         Screen:shot(output .. "/" .. mode .. "-page1-on.png")
@@ -135,6 +148,18 @@ local function run()
 
         plugin:applySetting("speaker_distinction", true)
         UIManager:forceRePaint()
+        assert(plugin.scan and not plugin.graph, "scan should start lazily")
+        while plugin.scan do coroutine.yield() end
+        local graph = assert(plugin.graph)
+        assert(#graph.order == 6 and graph.edges >= 6 and graph.assigned == #graph.ranges)
+        assert(graph.colors["mara vale"] == 1 and graph.colors.theo == 2)
+        local text = document.getTextFromXPointer
+        local reads = 0
+        document.getTextFromXPointer = function(...)
+            reads = reads + 1
+            return text(...)
+        end
+        UIManager:forceRePaint()
         local blue = night and { 26, 31, 37 } or { 217, 233, 251 }
         local mint = night and { 25, 33, 29 } or { 213, 240, 227 }
         inspect(reader, first_baseline, spoken, true, night, blue)
@@ -151,7 +176,30 @@ local function run()
         turn(reader, -1, 1)
         inspect(reader, first_baseline, spoken, true, night, blue)
         inspect(reader, first_baseline, opening, true, night, mint)
+        reader.rolling:onGotoPage(3)
+        UIManager:forceRePaint()
+        inspect(reader, third_baseline, inferred, true, night, blue)
+        inspect(reader, third_baseline, answer, true, night, mint)
+        inspect(reader, third_baseline, evidence, false, night)
+        inspect(reader, third_baseline, narrator_tag, false, night)
+        assert(graph.colors["@narrator"] == 3)
+        assert(graph.colors.nell == 4 and graph.colors.finn == 5 and graph.colors.ada == 6)
+        inspect(reader, third_baseline, rose, true, night, night and {37,27,30} or {252,220,229})
+        inspect(reader, third_baseline, peach, true, night, night and {37,30,23} or {253,230,207})
+        inspect(reader, third_baseline, lemon, true, night, night and {35,35,18} or {245,247,191})
+        Screen:shot(output .. "/" .. mode .. "-six-speakers.png")
+        assert(plugin.cache.speakers.quotes[graph.ranges[#graph.ranges-3][1]] == "@narrator")
+        inspect(reader, third_baseline, narrator, true, night, night and { 32, 29, 36 } or { 232, 221, 249 })
+        assert(plugin.cache.speakers.quotes[graph.ranges[#graph.ranges-6][1]] == "mara vale")
+        reader.rolling:onGotoPage(1)
+        UIManager:forceRePaint()
+        inspect(reader, first_baseline, opening, true, night, mint)
+        document.getTextFromXPointer = text
+        assert(plugin.graph == graph and reads == 0, "indexed turns must not read book text")
         plugin:applySetting("speaker_distinction", false)
+        assert(not plugin.scan and not plugin.graph)
+        third_baseline:free()
+        print("PASS " .. mode .. " mode: graph resolves distant speakers without rereading text")
 
         first_baseline:free()
         second_baseline:free()
@@ -161,9 +209,4 @@ local function run()
     print("PASS Dialogue Highlight integration")
 end
 
--- Let ReaderUI finish opening the document and dismiss startup messages.
-UIManager:scheduleIn(6, function()
-    local ok, err = xpcall(run, debug.traceback)
-    if not ok then io.stderr:write(err .. "\n") end
-    UIManager:quit(ok and 0 or 1)
-end)
+return run

@@ -8,6 +8,15 @@ if [[ $# -ne 1 || ! -x "$1" ]]; then
 fi
 launcher=$(cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1")
 plugin=$(cd -- "$here/../../dialoghighlight.koplugin" && pwd)
+timeout=45
+patch=check.lua
+success="PASS Dialogue Highlight integration"
+if [[ -n "${PROFILE_EPUB:-}" ]]; then
+    timeout=240
+    patch=profile.lua
+    plugin=${PROFILE_PLUGIN:-$plugin}
+    success="PASS full render"
+fi
 
 if [[ -n "${KO_TEST_ARTIFACTS:-}" ]]; then
     mkdir -p -- "$KO_TEST_ARTIFACTS"
@@ -22,8 +31,9 @@ if [[ -z "${KO_TEST_ARTIFACTS:-}" ]]; then
 fi
 
 mkdir -p "$run_dir/profile/patches" "$run_dir/profile/plugins" "$run_dir/config" "$run_dir/cache"
-cp -R -- "$plugin" "$run_dir/profile/plugins/"
-cp -- "$here/check.lua" "$run_dir/profile/patches/2-dialoghighlight-integration.lua"
+cp -R -- "$plugin" "$run_dir/profile/plugins/dialoghighlight.koplugin"
+cp -- "$here/$patch" "$run_dir/test.lua"
+cp -- "$here/driver.lua" "$run_dir/profile/patches/2-dialoghighlight-integration.lua"
 cat > "$run_dir/profile/settings.reader.lua" <<'LUA'
 return {
     language = "en",
@@ -33,7 +43,11 @@ return {
     last_migration_date = 20260623,
 }
 LUA
-python3 "$here/make_epub.py" "$run_dir/sample.epub"
+if [[ -n "${PROFILE_EPUB:-}" ]]; then
+    cp -- "$PROFILE_EPUB" "$run_dir/sample.epub"
+else
+    python3 "$here/make_epub.py" "$run_dir/sample.epub"
+fi
 
 export KO_HOME="$run_dir/profile" KO_TEST_OUTPUT="$run_dir"
 export XDG_DOCUMENTS_DIR="$run_dir" XDG_CONFIG_HOME="$run_dir/config" XDG_CACHE_HOME="$run_dir/cache"
@@ -41,12 +55,12 @@ export EMULATE_READER_W=720 EMULATE_READER_H=960
 export SDL_VIDEODRIVER=offscreen SDL_RENDER_DRIVER=software
 
 status=0
-timeout 45s "$launcher" "$run_dir/sample.epub" > "$run_dir/koreader.log" 2>&1 || status=$?
-if [[ $status -ne 0 ]] || ! grep -Fxq 'PASS Dialogue Highlight integration' "$run_dir/koreader.log"; then
+timeout "${timeout}s" "$launcher" "$run_dir/sample.epub" > "$run_dir/koreader.log" 2>&1 || status=$?
+if [[ $status -ne 0 ]] || ! grep -Fxq "$success" "$run_dir/koreader.log"; then
     cat "$run_dir/koreader.log" >&2
     echo "Integration test failed (KOReader exit $status)." >&2
     if [[ -n "${KO_TEST_ARTIFACTS:-}" ]]; then echo "Artifacts: $run_dir" >&2; fi
     exit 1
 fi
-grep -E '^PASS ' "$run_dir/koreader.log"
+grep -E '^(PASS|PROFILE) ' "$run_dir/koreader.log"
 if [[ -n "${KO_TEST_ARTIFACTS:-}" ]]; then echo "Artifacts: $run_dir"; fi
