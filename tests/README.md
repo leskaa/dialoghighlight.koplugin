@@ -1,6 +1,6 @@
 # Testing Dialogue Highlight
 
-Run commands from the repository root on Linux or Ubuntu WSL. The automated tests use original passages and a generated EPUB. No personal books are required.
+Run commands from the repository root. The KOReader tests support macOS, Windows and Linux. The other shell examples assume Bash on Linux or Ubuntu WSL. The automated tests use original passages and a generated EPUB. No personal books are required.
 
 ## Unit tests and coverage
 
@@ -20,15 +20,19 @@ To add a [speaker case](speaker_cases.lua), supply a description, a list of para
 
 ## KOReader integration
 
-Use Bash, Python 3, GNU `timeout` and an extracted KOReader AppImage. CI uses [KOReader v2026.07.1](https://github.com/koreader/koreader/releases/tag/v2026.07.1). From the repository root, set the path to your downloaded AppImage.
+Install Python 3.8+ and Docker Desktop (macOS or Windows, using Linux containers) or Docker Engine with BuildKit (Linux). Use a local Docker daemon with access to the checkout and any input or output paths. No host KOReader, display server or FUSE mount is needed.
 
 ```sh
-app=/absolute/path/to/koreader.AppImage
-runtime=$(mktemp -d)
-chmod +x "$app"
-(cd "$runtime" && "$app" --appimage-extract)
-bash tests/integration/run.sh "$runtime/squashfs-root/AppRun"
+# macOS, Linux or WSL
+python3 tests/integration/run.py
 ```
+
+```powershell
+# Windows PowerShell
+py -3 tests/integration/run.py
+```
+
+The [launcher](integration/run.py) builds the same [Ubuntu image](integration/Dockerfile) used by CI. The first build needs internet access to download dependencies and verify [KOReader v2026.07.1](https://github.com/koreader/koreader/releases/tag/v2026.07.1) against the pinned SHA-256 for Linux x86-64 or ARM64. Docker caches the runtime. Each test runs offline with the plugin mounted read-only. For CI, use a runner with a Linux Docker engine and Python, and invoke the same command. A failed build or test returns a nonzero exit code.
 
 The [integration runner](integration/run.sh) builds an EPUB from the [sample chapter](integration/book.xhtml) and opens it with a temporary profile. [Pixel checks](integration/check.lua) verify highlighting, unchanged narration and speaker colors across forward and backward turns in light and night mode. The test waits for KOReader to finish the scheduled scan, checks the speaker graph and jumps to the third page to verify pronoun attribution. It counts text reads to catch accidental rescans on indexed turns. Set `KO_TEST_ARTIFACTS` to a directory to retain screenshots and logs for this generated fixture.
 
@@ -38,10 +42,21 @@ The [profiler](integration/profile.lua) opens a fresh copy of a book and enables
 
 ```sh
 export PROFILE_EPUB=/absolute/path/to/sample.epub
-bash tests/integration/run.sh "$runtime/squashfs-root/AppRun"
-PROFILE_NIGHT=1 VERIFY_BOXES=1 bash tests/integration/run.sh "$runtime/squashfs-root/AppRun"
+python3 tests/integration/run.py
+PROFILE_NIGHT=1 VERIFY_BOXES=1 python3 tests/integration/run.py
 unset PROFILE_EPUB
 ```
+
+```powershell
+$env:PROFILE_EPUB = 'C:\Books\sample.epub'
+py -3 tests/integration/run.py
+$env:PROFILE_NIGHT = '1'
+$env:VERIFY_BOXES = '1'
+py -3 tests/integration/run.py
+Remove-Item Env:PROFILE_EPUB, Env:PROFILE_NIGHT, Env:VERIFY_BOXES
+```
+
+Use host paths for `PROFILE_EPUB`, `PROFILE_PLUGIN` and `KO_TEST_ARTIFACTS`. The launcher mounts the book and plugin read-only and the optional artifact directory read-write.
 
 For a baseline, set `PROFILE_PLUGIN` to a trusted older plugin directory on the timing run. The profiler reports native EPUB loading, active scan time, elapsed scan time including scheduling, repaint times, and recurring speaker color consistency. Use a separate run for rectangle checks because the extra work changes the interval between frames. Leave `KO_TEST_ARTIFACTS` unset for private books. Retained artifacts include the EPUB copy and reader profile.
 

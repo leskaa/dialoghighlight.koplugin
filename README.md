@@ -79,7 +79,7 @@ plugins/
 
 ## Tests and benchmarks
 
-GitHub Actions runs unit tests and a KOReader EPUB integration test on every push and pull request. Each plugin source file must reach 80% line coverage. The integration test checks the book scan, speaker colors and unchanged narration across page turns and jumps in light and night mode.
+GitHub Actions runs unit tests and a Docker-based KOReader EPUB integration test on every push and pull request. Each plugin source file must reach 80% line coverage. The integration test checks the book scan, speaker colors and unchanged narration across page turns and jumps in light and night mode. Run it on macOS, Windows or Linux with `python3 tests/integration/run.py` (`py -3 tests/integration/run.py` on Windows).
 
 [Run the tests locally](tests/README.md) · [View benchmark results](tests/RESULTS.md)
 

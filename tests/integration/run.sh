@@ -2,19 +2,13 @@
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "$0")" && pwd)
-if [[ $# -ne 1 || ! -x "$1" ]]; then
-    echo "Usage: bash $0 /path/to/squashfs-root/AppRun" >&2
-    exit 2
-fi
-launcher=$(cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1")
-plugin=$(cd -- "$here/../../dialoghighlight.koplugin" && pwd)
+plugin=/plugin
 timeout=45
 patch=check.lua
 success="PASS Dialogue Highlight integration"
 if [[ -n "${PROFILE_EPUB:-}" ]]; then
     timeout=240
     patch=profile.lua
-    plugin=${PROFILE_PLUGIN:-$plugin}
     success="PASS full render"
 fi
 
@@ -55,7 +49,7 @@ export EMULATE_READER_W=720 EMULATE_READER_H=960
 export SDL_VIDEODRIVER=offscreen SDL_RENDER_DRIVER=software
 
 status=0
-timeout "${timeout}s" "$launcher" "$run_dir/sample.epub" > "$run_dir/koreader.log" 2>&1 || status=$?
+timeout "${timeout}s" /opt/koreader/AppRun "$run_dir/sample.epub" > "$run_dir/koreader.log" 2>&1 || status=$?
 if [[ $status -ne 0 ]] || ! grep -Fxq "$success" "$run_dir/koreader.log"; then
     cat "$run_dir/koreader.log" >&2
     echo "Integration test failed (KOReader exit $status)." >&2

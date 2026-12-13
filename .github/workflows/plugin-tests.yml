@@ -66,21 +66,10 @@ jobs:
           ref: ${{ inputs.commit }}
           persist-credentials: false
 
-      - name: Extract KOReader v2026.07.1
-        working-directory: ${{ runner.temp }}
-        run: |
-          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
-            https://github.com/koreader/koreader/releases/download/v2026.07.1/koreader-v2026.07.1-x86_64.AppImage \
-            --output koreader.AppImage
-          echo 'e60ed106cf4e824d50394a259b3aa6c46fb1daee189df73a1734e5732b5dc245  koreader.AppImage' |
-            sha256sum --check
-          chmod +x koreader.AppImage
-          ./koreader.AppImage --appimage-extract > /dev/null
-
-      - name: Run the EPUB test in light and night mode
+      - name: Run the containerized EPUB test in light and night mode
         env:
           KO_TEST_ARTIFACTS: ${{ runner.temp }}/dialogue-highlight-integration
-        run: bash tests/integration/run.sh "$RUNNER_TEMP/squashfs-root/AppRun"
+        run: python3 tests/integration/run.py
 
       - name: Upload KOReader log and screenshots
         if: ${{ !cancelled() }}
