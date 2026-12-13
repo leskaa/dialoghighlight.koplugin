@@ -1,7 +1,7 @@
 name: Release Dialogue Highlight
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [closed]
 
@@ -22,7 +22,12 @@ jobs:
     name: Package merged plugin
     outputs:
       tag: ${{ steps.package.outputs.tag }}
-    if: github.event.pull_request.merged == true
+    # Only leskaa may authorize a release. Check the merger, not the PR author.
+    if: >-
+      github.repository == 'leskaa/dialoghighlight.koplugin' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.merged_by.id == 31771638 &&
+      github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -52,9 +57,11 @@ jobs:
           overwrite: true
 
   verify:
+    permissions:
+      contents: read
     needs: package
     if: needs.package.outputs.tag != ''
-    uses: ./.github/workflows/dialogue-highlight.yml
+    uses: ./.github/workflows/plugin-tests.yml
     with:
       commit: ${{ github.event.pull_request.merge_commit_sha }}
 
