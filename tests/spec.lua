@@ -449,7 +449,7 @@ local function instance(saved, provider, rolling)
     equal(menu.plugin, plugin)
     local items = {}
     plugin:addToMainMenu(items)
-    equal(items.dialoghighlight.sorting_hint, "more_tools")
+    equal(items.dialoghighlight.sorting_hint, "tools")
     return plugin, items.dialoghighlight.sub_item_table, settings, calls, drawSaved
 end
 

@@ -168,7 +168,7 @@ function DialogHighlight:addToMainMenu(menu_items)
     end
     menu_items.dialoghighlight = {
         text = _("Dialogue highlight"),
-        sorting_hint = "more_tools",
+        sorting_hint = "tools",
         sub_item_table = {
             {
                 text = _("Highlight dialogue"),
