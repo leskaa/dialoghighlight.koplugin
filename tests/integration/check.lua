@@ -80,6 +80,13 @@ end
 local function run()
     local reader = assert(ReaderUI.instance, "KOReader did not open the sample EPUB")
     local plugin = assert(PluginLoader:getPluginInstance("dialoghighlight"), "Plugin did not load")
+    if not reader.menu.tab_item_table then reader.menu:setUpdateItemTable() end
+    local tools = require("ui/menusorter"):findById(reader.menu.tab_item_table, "tools")
+    local found = false
+    for _, item in ipairs(tools.sub_item_table or tools) do
+        if item.id == "dialoghighlight" then found = true end
+    end
+    assert(found, "Dialogue highlight must appear directly under Tools")
     local document = reader.document
     assert(document.provider == "crengine" and document.been_rendered, "Expected a rendered CREngine book")
     assert(Screen:isColorEnabled() and reader.view.view_mode == "page", "Expected paged rendering in color")

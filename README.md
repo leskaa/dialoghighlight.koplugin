@@ -12,7 +12,7 @@ The default is pastel blue at 70% opacity. Choose from six pastels and three gre
 
 ## Speaker Distinction (Experimental)
 
-Turn on **Speaker Distinction (Experimental)** under **Tools → More tools → Dialogue highlight**. The option is off by default. The plugin assigns each recognized speaker a preferred pastel for the whole book. When the speaker is unclear, the plugin uses your **Fallback color**.
+Turn on **Speaker Distinction (Experimental)** under **Tools → Dialogue highlight**. The option is off by default. The plugin assigns each recognized speaker a preferred pastel for the whole book. When the speaker is unclear, the plugin uses your **Fallback color**.
 
 When you open a book with this option enabled, KOReader scans the text in short steps while you read. Highlighting starts immediately using nearby dialogue. Once the scan finishes, the page refreshes with the book’s speaker colors. The index stays in memory until you close the book or turn off the feature. It contains text positions and speaker information. No book text is sent anywhere.
 
@@ -61,7 +61,7 @@ For a two-person conversation, the scan scores possible sequences of replies in 
 1. Download [dialoghighlight.koplugin.zip](https://github.com/leskaa/dialoghighlight.koplugin/releases/latest/download/dialoghighlight.koplugin.zip) and extract it. To install from source, use the [plugin folder](dialoghighlight.koplugin/) directly.
 2. Copy the extracted `dialoghighlight.koplugin` folder into your KOReader `plugins/` directory. On Kobo, this is usually `.adds/koreader/plugins/`. When updating, replace the earlier `dialoghighlight.koplugin` folder.
 3. If you installed the original `2-faint-blue-dialog-highlight.lua` popup patch, disable it in Patch Management or remove it from KOReader’s `patches/` folder.
-4. Restart KOReader and open a book. Go to **Tools → More tools → Dialogue highlight** to toggle the effect, choose a preset, or change opacity.
+4. Restart KOReader and open a book. Go to **Tools → Dialogue highlight** to toggle the effect, choose a preset, or change opacity.
 
 The installed structure should look like this:
 
