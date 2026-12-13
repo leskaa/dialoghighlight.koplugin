@@ -4,21 +4,21 @@
 
 ![Assignment coverage by sample, with gains in percentage points](assignment-coverage.svg)
 
-The chart records the earlier first-person build and the current build. Across 57,845 quotation ranges, assignments rose from 34,222 (59.16%) to 39,945 (69.06%). Coverage counts ranges with a speaker, including local roles. It does not establish whether the speaker is correct.
+Both builds detected the same 57,845 quotation ranges across 11 books. Speaker assignments rose from 20,959 (36.23%) on `main` to 39,945 (69.06%) on the feature branch, a gain of 32.82 percentage points. Assignment coverage includes local roles and does not measure accuracy.
 
-| Sample | Previous | Updated | Added |
+| Sample | main (97a776e) | Feature (344fb54) | Added |
 | --- | ---: | ---: | ---: |
-| A | 63.38% | 4,831 / 6,597 (73.23%) | 650 |
-| B | 75.44% | 4,588 / 5,510 (83.27%) | 431 |
-| C | 50.96% | 2,848 / 4,366 (65.23%) | 623 |
-| D | 72.57% | 10,637 / 13,277 (80.12%) | 1,002 |
-| E | 54.46% | 1,225 / 1,772 (69.13%) | 260 |
-| F | 71.98% | 2,100 / 2,616 (80.28%) | 217 |
-| G | 51.05% | 3,732 / 6,086 (61.32%) | 625 |
-| H | 57.61% | 1,614 / 2,515 (64.17%) | 165 |
-| I | 43.14% | 5,139 / 9,398 (54.68%) | 1,085 |
-| J | 43.96% | 211 / 364 (57.97%) | 51 |
-| K | 45.02% | 3,020 / 5,344 (56.51%) | 614 |
+| A | 2,955 / 6,597 (44.79%) | 4,831 / 6,597 (73.23%) | 1,876 |
+| B | 3,028 / 5,510 (54.95%) | 4,588 / 5,510 (83.27%) | 1,560 |
+| C | 353 / 4,366 (8.09%) | 2,848 / 4,366 (65.23%) | 2,495 |
+| D | 7,430 / 13,277 (55.96%) | 10,637 / 13,277 (80.12%) | 3,207 |
+| E | 180 / 1,772 (10.16%) | 1,225 / 1,772 (69.13%) | 1,045 |
+| F | 694 / 2,616 (26.53%) | 2,100 / 2,616 (80.28%) | 1,406 |
+| G | 684 / 6,086 (11.24%) | 3,732 / 6,086 (61.32%) | 3,048 |
+| H | 1,069 / 2,515 (42.50%) | 1,614 / 2,515 (64.17%) | 545 |
+| I | 2,587 / 9,398 (27.53%) | 5,139 / 9,398 (54.68%) | 2,552 |
+| J | 52 / 364 (14.29%) | 211 / 364 (57.97%) | 159 |
+| K | 1,927 / 5,344 (36.06%) | 3,020 / 5,344 (56.51%) | 1,093 |
 
 [Run the benchmarks](README.md#benchmarks) with the included original passages or a local EPUB. Private inputs are excluded from the repository.
 
